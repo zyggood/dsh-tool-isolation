@@ -146,16 +146,26 @@ export function apply(ctx, rawConfig) {
   /**
    * Read one agent's inherited, restrictable names.
    *
-   * `view()` is the only source that reports the complete restrictable set:
-   * `restrictableNames` is collected before the scope's own restrictions are
-   * applied, so it still lists a name this plugin masked earlier. A version
-   * without that accessor falls back to the global definitions, which are a
-   * safe subset — `restrict()` accepts those names and rejects nothing.
+   * DSH `0.2.3-alpha.4+` exposes `tools.names(agent).restrictable`, whereas
+   * `0.2.3-alpha.2` exposed `tools.view(agent).restrictableNames`. Both collect
+   * inherited names before the scope's own restrictions are applied, so a name
+   * this plugin masked earlier stays readable. Older or minimal shapes fall
+   * back to the global definitions (`tools.getAll()` / `tools.definitions()`).
+   * If none of those accessors exist, return `undefined` so the caller fails
+   * open instead of silently installing `allow: []` and wiping preset tools.
    * @param {object} tools - the tool service.
    * @param {object} agent - the live agent.
-   * @returns {Set<string>} the names this agent's scope may restrict.
+   * @returns {Set<string> | undefined} the names this agent's scope may restrict.
    */
   function restrictableOf(tools, agent) {
+    if (typeof tools?.names === 'function') {
+      try {
+        const names = tools.names(agent)?.restrictable
+        if (names instanceof Set) return names
+      } catch (error) {
+        ctx.logger?.warn?.(`tool-isolation: reading tool names failed: ${String(error)}`)
+      }
+    }
     if (typeof tools?.view === 'function') {
       try {
         const names = tools.view(agent)?.restrictableNames
@@ -164,11 +174,45 @@ export function apply(ctx, rawConfig) {
         ctx.logger?.warn?.(`tool-isolation: reading the tool view failed: ${String(error)}`)
       }
     }
-    const names = new Set()
-    for (const definition of tools?.definitions?.() ?? []) {
-      if (typeof definition?.name === 'string') names.add(definition.name)
+    if (typeof tools?.getAll === 'function') {
+      try {
+        const names = new Set()
+        for (const definition of tools.getAll() ?? []) {
+          if (typeof definition?.name === 'string') names.add(definition.name)
+        }
+        return names
+      } catch (error) {
+        ctx.logger?.warn?.(`tool-isolation: reading global tools via getAll failed: ${String(error)}`)
+      }
     }
-    return names
+    if (typeof tools?.definitions === 'function') {
+      const names = new Set()
+      for (const definition of tools.definitions() ?? []) {
+        if (typeof definition?.name === 'string') names.add(definition.name)
+      }
+      return names
+    }
+    return undefined
+  }
+
+  /**
+   * Resolve one tool definition directly from the scoped layer when available.
+   *
+   * On DSH `0.2.3-alpha.4+`, `tools.registered(name, scope)` reads the scoped
+   * registration layer without routing through the selected root registry, so
+   * it keeps working on PTC presets (where `tools.get()` hides tools behind
+   * `run_code`) and during early boot before a root registry mounts. On
+   * `0.2.3-alpha.2`, `tools.get(name, scope)` serves the same role.
+   * @param {object} tools - the tool service.
+   * @param {string} toolName - the tool name.
+   * @param {object} [scope] - the agent scope; omitted for the global view.
+   * @returns {object | undefined} the resolved definition.
+   */
+  function lookupDefinition(tools, toolName, scope) {
+    if (typeof tools?.registered === 'function') {
+      return scope === undefined ? tools.registered(toolName) : tools.registered(toolName, scope)
+    }
+    return scope === undefined ? tools.get(toolName) : tools.get(toolName, scope)
   }
 
   /**
@@ -199,13 +243,23 @@ export function apply(ctx, rawConfig) {
     const tools = ctx.get('tools')
     if (tools === undefined) return false
     const restrictableNames = restrictableOf(tools, agent)
+    if (restrictableNames === undefined) {
+      ctx.logger?.warn?.(
+        `tool-isolation: unsupported ToolsService API for agent "${String(agent?.id)}"; skipping restriction to avoid wiping preset tools`,
+      )
+      return false
+    }
 
     const allow = computeAllow(
       restrictableNames,
       // A name the agent resolves to a *different object* than the global view
       // is registered or overridden at the preset layer, so it is the preset's
       // own tool and must be named in the whitelist to survive the restriction.
-      toolName => isPresetOwnedDefinition(tools.get(toolName, agent), tools.get(toolName)),
+      toolName =>
+        isPresetOwnedDefinition(
+          lookupDefinition(tools, toolName, agent),
+          lookupDefinition(tools, toolName),
+        ),
       config,
     )
 
@@ -225,6 +279,7 @@ export function apply(ctx, rawConfig) {
     // Anything registered while the pass ran changed the restrictable set, and
     // a late name must still be classified rather than assumed global.
     const after = restrictableOf(tools, agent)
+    if (after === undefined) return false
     if (after.size !== restrictableNames.size) return true
     for (const name of after) {
       if (!restrictableNames.has(name)) return true

@@ -39,14 +39,19 @@ inherited name from every layer, and the agent's own registrations are exempt.
 The plugin compares definitions by object identity:
 
 ```js
-ctx.tools.get(name, agent) !== ctx.tools.get(name)
+ctx.tools.registered(name, agent) !== ctx.tools.registered(name)
+// (falls back to ctx.tools.get(name, agent) !== ctx.tools.get(name) on DSH 0.2.3-alpha.2)
 ```
 
 The two calls return the very same definition object when the agent merely
 inherits a global registration. A preset that registers or *overrides* the name
 puts a different object in the agent's view, so `true` means "the preset owns
-this name". The previous restriction is released first, because while it is in
-force the agent's view hides masked names and would mislabel them.
+this name". Reading the restrictable set uses `tools.names(agent).restrictable`
+on DSH `0.2.3-alpha.4+` and `tools.view(agent).restrictableNames` on
+`0.2.3-alpha.2`; if an unknown host exposes neither introspection API, the
+plugin logs a warning and skips restricting rather than wiping preset tools.
+The previous restriction is released first, because while it is in force the
+agent's view hides masked names and would mislabel them.
 
 ## Configuration
 

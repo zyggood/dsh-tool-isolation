@@ -34,13 +34,17 @@ agent.ctx.tools.restrict({ allow: [/* 预设自己的工具名 */] })
 插件按对象引用比较定义：
 
 ```js
-ctx.tools.get(name, agent) !== ctx.tools.get(name)
+ctx.tools.registered(name, agent) !== ctx.tools.registered(name)
+// （在 DSH 0.2.3-alpha.2 上自动回退到 ctx.tools.get(name, agent) !== ctx.tools.get(name)）
 ```
 
 当 agent 只是继承了一个全局注册时，两次调用返回的是同一个定义对象。预设注册或
 *覆盖*了同名工具，则会在 agent 的视图里放下另一个对象，于是 `true` 表示「这个
-名字是预设自己的」。重新计算之前会先释放旧限制，因为限制生效期间 agent 的视图会
-隐藏被屏蔽的名字，把它们误判成预设自己的。
+名字是预设自己的」。读取可限制集合时，在 DSH `0.2.3-alpha.4+` 上优先使用
+`tools.names(agent).restrictable`，在 `0.2.3-alpha.2` 上自动回退到
+`tools.view(agent).restrictableNames`；若遇到未知宿主 API，插件会记录告警并
+跳过限制（fail-open），避免误清空预设自身工具。重新计算之前会先释放旧限制，因为
+限制生效期间 agent 的视图会隐藏被屏蔽的名字，把它们误判成预设自己的。
 
 ## 配置
 

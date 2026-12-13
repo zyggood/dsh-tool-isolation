@@ -238,7 +238,9 @@ class FakeTools {
     if (this.scope === undefined) {
       throw new Error('tools.restrict() requires a scoped context (agent.ctx)')
     }
-    const known = this.view(this.scope).restrictableNames
+    const known = typeof this.names === 'function'
+      ? this.names(this.scope).restrictable
+      : this.view(this.scope).restrictableNames
     const unknown = [...filter.allow ?? [], ...filter.deny ?? []].filter(name => !known.has(name))
     if (unknown.length > 0) throw new Error(`unknown global tool ${unknown.join(', ')}`)
     this.calls.push({ scope: this.scope, ...filter })
@@ -662,6 +664,60 @@ test('the row config names other presets, so minimal is left alone', () => {
   const world = makeWorld()
   apply(world.ctx, { presets: ['freehand'] })
   assert.equal(world.tools.calls.length, 0)
+  assert.deepEqual(
+    visibleNames(world.tools, world.minimal),
+    ['fake_mcp_tool', 'pwsh', 'read_image', 'set_working_directory'],
+  )
+})
+
+test('DSH 0.2.3-alpha.4 API (names + registered) isolates minimal without view()/definitions()', () => {
+  const world = makeWorld()
+  const origView = world.tools.view.bind(world.tools)
+  // Simulate DSH 0.2.3-alpha.4 ToolsService: `names()` and `registered()` replace `view()` / `definitions()`.
+  world.tools.names = scope => {
+    const restrictable = origView(scope).restrictableNames
+    return { restrictable, known: new Set(restrictable) }
+  }
+  world.tools.registered = (name, scope) => world.tools.get(name, scope)
+  world.tools.view = undefined
+
+  apply(world.ctx, {})
+
+  assert.equal(world.tools.calls.length, 1)
+  assert.deepEqual(world.tools.calls[0].allow, ['pwsh', 'read_image'])
+  assert.deepEqual(visibleNames(world.tools, world.minimal), ['pwsh', 'read_image'])
+  assert.deepEqual(
+    visibleNames(world.tools, world.standard),
+    ['fake_mcp_tool', 'pwsh', 'set_working_directory'],
+  )
+})
+
+test('registered() is preferred over get() so PTC or pre-root scopes still classify preset tools', () => {
+  const world = makeWorld()
+  const baseGet = world.tools.get.bind(world.tools)
+  world.tools.names = scope => ({ restrictable: world.tools.view(scope).restrictableNames })
+  world.tools.registered = (name, scope) => baseGet(name, scope)
+  // Simulate a PTC root or early-boot state where `tools.get()` throws or hides registered tools.
+  world.tools.get = () => {
+    throw new Error('The selected tool registry is unavailable')
+  }
+
+  assert.doesNotThrow(() => apply(world.ctx, {}))
+  assert.equal(world.ctx.warnings.length, 0)
+  assert.deepEqual(world.tools.calls[0].allow, ['pwsh', 'read_image'])
+})
+
+test('unsupported ToolsService API fails open instead of wiping preset tools with allow: []', () => {
+  const world = makeWorld()
+  // Remove every known introspection method to simulate a breaking future ToolsService shape.
+  world.tools.names = undefined
+  world.tools.view = undefined
+  world.tools.getAll = undefined
+  world.tools.definitions = undefined
+
+  assert.doesNotThrow(() => apply(world.ctx, {}))
+  assert.equal(world.tools.calls.length, 0, 'restrict({ allow: [] }) must not be installed')
+  assert.match(world.ctx.warnings.join('\n'), /unsupported ToolsService API/)
   assert.deepEqual(
     visibleNames(world.tools, world.minimal),
     ['fake_mcp_tool', 'pwsh', 'read_image', 'set_working_directory'],
