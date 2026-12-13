@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "工具隔离",
+    "description": "在指定预设的会话里屏蔽所有从全局继承的工具，以及第三方与 MCP 插件工具，只保留该预设自己声明的那些。",
+    "detail": "docs/DETAIL.zh-CN.md"
+  }
+}

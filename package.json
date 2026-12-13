@@ -1,0 +1,47 @@
+{
+  "name": "dsh-tool-isolation",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Hides every globally inherited tool and third-party/MCP plugin tool from sessions of chosen agent presets, keeping only the tools the preset itself declares.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zyggood/dsh-tool-isolation.git"
+  },
+  "homepage": "https://github.com/zyggood/dsh-tool-isolation#readme",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "tools",
+    "isolation"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": "^0.2.3-alpha.2"
+  },
+  "scripts": {
+    "test": "node --test test/isolation.test.js test/resources.test.mjs",
+    "test:integration": "node scripts/run-in-dsh.mjs test/session.integration.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

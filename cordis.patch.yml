@@ -1,0 +1,12 @@
+# dsh-tool-isolation: one Host-only plugin row.
+#
+# It adds no preset, changes no preset, registers no tool, and touches no
+# prompt: it only narrows the tool surface an already-composed preset session
+# inherits. `config.presets` names the presets it applies to; `extraAllow` and
+# `extraDeny` adjust the resulting allow-list.
+- insert:
+    - id: tool-isolation
+      name: dsh-tool-isolation
+      config:
+        presets:
+          - minimal

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Tool isolation">
+  <title>Tool isolation</title>
+  <!-- One kept shape inside a boundary; the outer ring is the preset's own set,
+       the small square outside it is a global tool left out. -->
+  <g fill="none" stroke="#6B7F5B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="7.5" y="7.5" width="16" height="16" rx="4.5"/>
+    <path d="M13.5 20.5L16.4 23.4L22.4 15.4"/>
+  </g>
+  <rect x="25.6" y="24.4" width="4.6" height="4.6" rx="1.4" fill="#6B7F5B" fill-opacity="0.35"/>
+</svg>

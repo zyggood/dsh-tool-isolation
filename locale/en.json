@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Tool isolation",
+    "description": "Hides every globally inherited and third-party or MCP tool from sessions of chosen agent presets, keeping only the tools the preset declares itself.",
+    "detail": "docs/DETAIL.md"
+  }
+}
