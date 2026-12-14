@@ -48,8 +48,17 @@ recompute on the next `tools/change` or preset selection.
 - It does not touch `standard` or any other preset unless you name it.
 - It does not add, remove, or modify a preset. The presets it isolates must
   already exist.
-- It does not filter tools a preset registers *after* the row mounts — those
-  belong to the preset and are kept.
+- It does not filter tools a preset or session registers *directly on the
+  agent's own scope* (for example, an IDE-injected session MCP server such as
+  `dsh-acp-idea`'s `jetbrains_air_ide`) — only globally inherited tools are
+  masked.
+
+## Pairing with `dsh-step-meter`
+
+Narrowing the tool surface significantly cuts per-step schema overhead, while
+pairing with [`dsh-step-meter`](https://github.com/zyggood/dsh-step-meter) gives
+the model per-step context and elapsed-time feedback so isolated sessions
+converge in fewer steps without drifting into long fine-grained loops.
 
 ## Turning it off
 
