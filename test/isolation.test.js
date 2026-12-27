@@ -707,6 +707,23 @@ test('registered() is preferred over get() so PTC or pre-root scopes still class
   assert.deepEqual(world.tools.calls[0].allow, ['pwsh', 'read_image'])
 })
 
+test('DSH 0.4.0 getRegistration() is preferred over registered() and get()', () => {
+  const world = makeWorld()
+  const baseGet = world.tools.get.bind(world.tools)
+  world.tools.names = scope => ({ restrictable: world.tools.view(scope).restrictableNames })
+  world.tools.getRegistration = (name, scope) => baseGet(name, scope)
+  world.tools.registered = () => {
+    throw new Error('legacy registered() should not be called when getRegistration() exists')
+  }
+  world.tools.get = () => {
+    throw new Error('The selected tool registry is unavailable')
+  }
+
+  assert.doesNotThrow(() => apply(world.ctx, {}))
+  assert.equal(world.ctx.warnings.length, 0)
+  assert.deepEqual(world.tools.calls[0].allow, ['pwsh', 'read_image'])
+})
+
 test('unsupported ToolsService API fails open instead of wiping preset tools with allow: []', () => {
   const world = makeWorld()
   // Remove every known introspection method to simulate a breaking future ToolsService shape.

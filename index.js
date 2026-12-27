@@ -198,17 +198,21 @@ export function apply(ctx, rawConfig) {
   /**
    * Resolve one tool definition directly from the scoped layer when available.
    *
-   * On DSH `0.2.3-alpha.4+`, `tools.registered(name, scope)` reads the scoped
+   * On DSH `0.4.0+`, `tools.getRegistration(name, scope)` reads the scoped
    * registration layer without routing through the selected root registry, so
    * it keeps working on PTC presets (where `tools.get()` hides tools behind
    * `run_code`) and during early boot before a root registry mounts. On
-   * `0.2.3-alpha.2`, `tools.get(name, scope)` serves the same role.
+   * DSH `0.2.3-alpha.4` / `0.3.x`, `tools.registered(name, scope)` serves the
+   * same role; on `0.2.3-alpha.2`, `tools.get(name, scope)` is the fallback.
    * @param {object} tools - the tool service.
    * @param {string} toolName - the tool name.
    * @param {object} [scope] - the agent scope; omitted for the global view.
    * @returns {object | undefined} the resolved definition.
    */
   function lookupDefinition(tools, toolName, scope) {
+    if (typeof tools?.getRegistration === 'function') {
+      return scope === undefined ? tools.getRegistration(toolName) : tools.getRegistration(toolName, scope)
+    }
     if (typeof tools?.registered === 'function') {
       return scope === undefined ? tools.registered(toolName) : tools.registered(toolName, scope)
     }

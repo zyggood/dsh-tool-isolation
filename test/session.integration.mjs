@@ -38,6 +38,12 @@ const { SessionStore, SessionId } = require('@deepseek-ai/dsh-session')
 const { TokenMeter } = require('@deepseek-ai/dsh-token-meter')
 const { SystemPrompt } = require('@deepseek-ai/dsh-system-prompt')
 const { ToolsService } = require('@deepseek-ai/dsh-tools')
+let toolRegistryNative
+try {
+  toolRegistryNative = require('@deepseek-ai/dsh-tool-registry-native')
+} catch {
+  // Older DSH releases bundle the native tool registry inside ToolsService.
+}
 const { AgentRegistry } = require('@deepseek-ai/dsh-agent')
 const { AgentPresetRegistry } = require('@deepseek-ai/dsh-agent-preset-registry')
 const { AgentLoop } = require('@deepseek-ai/dsh-agent-loop')
@@ -57,7 +63,8 @@ const here = import.meta.dirname
  * @returns {string[]} the visible names.
  */
 function schemaNames(tools, scope) {
-  return tools.schemas(scope).map(schema => schema.name).sort()
+  const list = typeof tools.schemas === 'function' ? tools.schemas(scope) : tools.getAll(scope)
+  return list.map(schema => schema.name).sort()
 }
 
 /**
@@ -68,7 +75,10 @@ function schemaNames(tools, scope) {
  * @returns {string[]} the executable subset, sorted.
  */
 function executableNames(tools, scope, candidates) {
-  return candidates.filter(name => tools.executable(name, scope) !== undefined).sort()
+  const lookup = typeof tools.executable === 'function'
+    ? (name) => tools.executable(name, scope)
+    : (name) => tools.get(name, scope)
+  return candidates.filter(name => lookup(name) !== undefined).sort()
 }
 
 /**
@@ -98,6 +108,7 @@ async function boot(pluginConfig = {}) {
   await ctx.plugin(SessionStore)
   await ctx.plugin(TokenMeter)
   await ctx.plugin(ToolsService)
+  if (toolRegistryNative) await ctx.plugin(toolRegistryNative)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(AgentPresetRegistry, { default: 'minimal' })
@@ -198,9 +209,12 @@ const GLOBAL_NAMES = ['fake_mcp_tool', 'set_working_directory']
     ['pwsh', 'read_image'],
     'and the global tools are refused at execution, not merely hidden',
   )
+  const lookupExec = (name, scope) => typeof ctx.tools.executable === 'function'
+    ? ctx.tools.executable(name, scope)
+    : ctx.tools.get(name, scope)
   for (const name of GLOBAL_NAMES) {
     assert.equal(ctx.tools.get(name, minimal), undefined, `${name} is invisible to minimal`)
-    assert.equal(ctx.tools.executable(name, minimal), undefined, `${name} is not executable by minimal`)
+    assert.equal(lookupExec(name, minimal), undefined, `${name} is not executable by minimal`)
   }
 
   // The preset's own registration overrides the global one, and identity is
@@ -219,7 +233,7 @@ const GLOBAL_NAMES = ['fake_mcp_tool', 'set_working_directory']
   )
   for (const name of GLOBAL_NAMES) {
     assert.notEqual(ctx.tools.get(name, standard), undefined, `${name} is still visible to standard`)
-    assert.notEqual(ctx.tools.executable(name, standard), undefined, `${name} is executable by standard`)
+    assert.notEqual(lookupExec(name, standard), undefined, `${name} is executable by standard`)
   }
   assert.equal(ctx.tools.get('read_image', standard), undefined, 'and read_image is not minimal\'s for it')
 
@@ -239,7 +253,7 @@ const GLOBAL_NAMES = ['fake_mcp_tool', 'set_working_directory']
   // The registry emits `tools/change` on its own; the plugin must have reacted
   // by the time this returns, because the mutation is synchronous.
   assert.equal(ctx.tools.get('late_mcp_tool', minimal), undefined, 'a late global tool is invisible to minimal')
-  assert.equal(ctx.tools.executable('late_mcp_tool', minimal), undefined, 'and not executable by minimal')
+  assert.equal(lookupExec('late_mcp_tool', minimal), undefined, 'and not executable by minimal')
   assert.notEqual(ctx.tools.get('late_mcp_tool', standard), undefined, 'but standard still sees it')
   assert.deepEqual(schemaNames(ctx.tools, minimal), ['pwsh', 'read_image'], 'the allow list did not need to grow')
 
@@ -257,8 +271,8 @@ const GLOBAL_NAMES = ['fake_mcp_tool', 'set_working_directory']
   const switched = await ctx.agentPresets.select(blank, 'minimal')
   assert.equal(switched, 'minimal')
   assert.deepEqual(schemaNames(ctx.tools, blank), ['pwsh', 'read_image'], 'standard -> minimal isolates immediately')
-  assert.equal(ctx.tools.executable('fake_mcp_tool', blank), undefined, 'and the global tools stop executing')
-  assert.equal(ctx.tools.executable('late_mcp_tool', blank), undefined, 'including the one that arrived late')
+  assert.equal(lookupExec('fake_mcp_tool', blank), undefined, 'and the global tools stop executing')
+  assert.equal(lookupExec('late_mcp_tool', blank), undefined, 'including the one that arrived late')
 
   // And back: isolation must lift, not linger.
   const reverted = await ctx.agentPresets.select(blank, 'standard')
@@ -268,7 +282,7 @@ const GLOBAL_NAMES = ['fake_mcp_tool', 'set_working_directory']
     ['fake_mcp_tool', 'late_mcp_tool', 'pwsh', 'read', 'set_working_directory'],
     'minimal -> standard lifts the restriction',
   )
-  assert.notEqual(ctx.tools.executable('fake_mcp_tool', blank), undefined)
+  assert.notEqual(lookupExec('fake_mcp_tool', blank), undefined)
 
   console.log('ok - a blank session switching preset isolates and recovers')
 
@@ -280,7 +294,7 @@ const GLOBAL_NAMES = ['fake_mcp_tool', 'set_working_directory']
     'after dispose the global tools are back for the minimal session',
   )
   for (const name of [...GLOBAL_NAMES, 'late_mcp_tool']) {
-    assert.notEqual(ctx.tools.executable(name, minimal), undefined, `${name} is executable again`)
+    assert.notEqual(lookupExec(name, minimal), undefined, `${name} is executable again`)
   }
   console.log('ok - disposing the plugin lifts every restriction')
 
@@ -305,9 +319,12 @@ const GLOBAL_NAMES = ['fake_mcp_tool', 'set_working_directory']
     ['fake_mcp_tool', 'pwsh'],
     'extraAllow opens a global tool and extraDeny closes a preset one',
   )
-  assert.notEqual(ctx.tools.executable('fake_mcp_tool', minimal), undefined, 'the allowed global tool really executes')
-  assert.equal(ctx.tools.executable('read_image', minimal), undefined, 'the denied preset tool really stops executing')
-  assert.equal(ctx.tools.executable('set_working_directory', minimal), undefined, 'an unlisted global tool stays masked')
+  const lookupConfigExec = (name, scope) => typeof ctx.tools.executable === 'function'
+    ? ctx.tools.executable(name, scope)
+    : ctx.tools.get(name, scope)
+  assert.notEqual(lookupConfigExec('fake_mcp_tool', minimal), undefined, 'the allowed global tool really executes')
+  assert.equal(lookupConfigExec('read_image', minimal), undefined, 'the denied preset tool really stops executing')
+  assert.equal(lookupConfigExec('set_working_directory', minimal), undefined, 'an unlisted global tool stays masked')
   console.log('ok - extraAllow and extraDeny reshape the whitelist')
   await ctx.fiber.dispose()
 }
@@ -378,7 +395,10 @@ const GLOBAL_NAMES = ['fake_mcp_tool', 'set_working_directory']
     ['pwsh', 'read_image'],
     'a grouped, isolated preset row keeps its tools under the whitelist',
   )
-  assert.notEqual(ctx.tools.executable('pwsh', grouped), undefined, 'and the shell is still executable')
+  const lookupGroupedExec = (name, scope) => typeof ctx.tools.executable === 'function'
+    ? ctx.tools.executable(name, scope)
+    : ctx.tools.get(name, scope)
+  assert.notEqual(lookupGroupedExec('pwsh', grouped), undefined, 'and the shell is still executable')
   await ctx.fiber.dispose()
   console.log('ok - a grouped, isolated preset row keeps its own tools')
 }
