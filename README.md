@@ -19,6 +19,14 @@ Nothing else changes. It registers no tool, adds no preset, edits no preset,
 changes no prompt or persona, rewrites no context, and does nothing at all to a
 session of a preset it was not asked to isolate.
 
+## Install
+
+```sh
+dsh plugin --profile web add dsh-tool-isolation
+# GitHub fallback:
+dsh plugin --profile web add github:zyggood/dsh-tool-isolation
+```
+
 ## Configuration
 
 ```yaml
@@ -78,3 +86,7 @@ late MCP arrival, preset switching, and unload.
 ---
 
 中文说明见 [README.zh-CN.md](README.zh-CN.md)。
+
+## DSH Plugin Listing Authorization
+
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。

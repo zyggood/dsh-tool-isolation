@@ -15,6 +15,14 @@
 除此之外什么都不做：不注册工具、不新建预设、不修改预设、不改 system prompt 或
 persona、不改写上下文；没被点名的预设的会话完全不受影响。
 
+## 安装
+
+```sh
+dsh plugin --profile web add dsh-tool-isolation
+# GitHub 源：
+dsh plugin --profile web add github:zyggood/dsh-tool-isolation
+```
+
 ## 配置
 
 ```yaml
@@ -63,3 +71,7 @@ persona、不改写上下文；没被点名的预设的会话完全不受影响�
 ---
 
 English: [README.md](README.md)。
+
+## DSH Plugin 收录声明
+
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
